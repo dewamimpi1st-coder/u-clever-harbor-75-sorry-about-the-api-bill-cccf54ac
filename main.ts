@@ -33,17 +33,20 @@ function countWords(text: string): number {
   return text.trim().split(/\s+/).length;
 }
 
-function validateLine(candidate: string): void {
+function validateShape(candidate: string): void {
   if (candidate.trim().length === 0) {
     throw new Error("entry must not be blank");
   }
+  if (/\r|\n/.test(candidate)) {
+    throw new Error("entry must be a single line");
+  }
+}
+
+function validateSize(candidate: string): void {
   if (candidate.length > MAX_CHARS) {
     throw new Error(
       `entry must be at most ${MAX_CHARS} characters; this one is ${candidate.length}`,
     );
-  }
-  if (/\r|\n/.test(candidate)) {
-    throw new Error("entry must be a single line");
   }
   const words = countWords(candidate);
   if (words < MIN_WORDS || words > MAX_WORDS) {
@@ -53,28 +56,37 @@ function validateLine(candidate: string): void {
   }
 }
 
+function validateLine(candidate: string): void {
+  validateShape(candidate);
+  validateSize(candidate);
+}
+
 function outputPath(): string {
   const folder = process.env.MAKEFUN_OUTPUT_DIR ?? FALLBACK_DIR;
   return join(folder, OUTPUT_FILE);
 }
 
-function writeLine(target: string): void {
+function writeEntry(target: string): void {
   mkdirSync(dirname(target), { recursive: true });
 
   // The mode here only takes effect when the file is created, so
-  // the chmod afterwards also repairs an entry.txt that already
-  // exists with stricter permissions.
+  // the chmod below also repairs an entry.txt that already exists
+  // with stricter permissions.
   writeFileSync(target, MESSAGE, { encoding: "utf8", mode: OUTPUT_MODE });
   chmodSync(target, OUTPUT_MODE);
 }
 
-function verifyWritten(target: string): void {
+function verifyContent(target: string): string {
   const back = readFileSync(target, "utf8");
   if (back !== MESSAGE) {
     throw new Error(
       `read-back mismatch: wrote ${JSON.stringify(MESSAGE)} but read ${JSON.stringify(back)}`,
     );
   }
+  return back;
+}
+
+function verifyLength(back: string): void {
   if (back.length !== MESSAGE.length) {
     throw new Error(
       `read-back length mismatch: expected ${MESSAGE.length} characters, got ${back.length}`,
@@ -82,11 +94,15 @@ function verifyWritten(target: string): void {
   }
 }
 
+function verifyWritten(target: string): void {
+  verifyLength(verifyContent(target));
+}
+
 function run(): void {
   validateLine(MESSAGE);
 
   const target = outputPath();
-  writeLine(target);
+  writeEntry(target);
   verifyWritten(target);
 
   console.log(
